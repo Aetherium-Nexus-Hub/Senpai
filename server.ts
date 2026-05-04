@@ -1,8 +1,8 @@
 import express from "express";
-import { createServer as createViteServer } from "vite";
 import path from "path";
 
 async function startServer() {
+  console.log("Starting server in", process.env.NODE_ENV || "development", "mode");
   const app = express();
   const PORT = 3000;
 
@@ -11,16 +11,17 @@ async function startServer() {
   // --- Sensei Node API ---
   let clients: express.Response[] = [];
   let currentState = {
-    district: "Watson",
-    sub_district: "Kabuki",
-    time: "02:30",
-    weather: "Acid Rain",
-    action: "idle",
+    district: "Sector 0",
+    sub_district: "Unknown",
+    time: "00:00",
+    weather: "Calm",
+    action: "standby",
     health_percent: 100,
-    active_quest: "The Rescue",
+    active_quest: "None",
     last_updated: Date.now()
   };
 
+  // --- API Routes go before Vite middleware ---
   // SSE endpoint for frontend to listen to state changes
   app.get("/api/stream", (req, res) => {
     res.setHeader("Content-Type", "text/event-stream");
@@ -78,14 +79,34 @@ async function startServer() {
     res.json({ success: true, state: currentState });
   });
 
+  app.post("/api/action", (req, res) => {
+    const { action } = req.body;
+    let updateAttrs = {};
+    
+    if (action === "heal") {
+      updateAttrs = { health_percent: Math.min(100, currentState.health_percent + 40), action: "healing" };
+    } else if (action === "hide") {
+      updateAttrs = { action: "stealth" };
+    } else if (action === "scan") {
+      updateAttrs = { action: "scanning" };
+    }
+
+    currentState = { ...currentState, ...updateAttrs, last_updated: Date.now() };
+    clients.forEach(client => client.write(`data: ${JSON.stringify(currentState)}\n\n`));
+    res.json({ success: true, state: currentState });
+  });
+
   // --- Vite Middleware ---
   if (process.env.NODE_ENV !== "production") {
+    console.log("Setting up Vite middleware...");
+    const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
     });
     app.use(vite.middlewares);
   } else {
+    console.log("Serving static files from /dist");
     const distPath = path.join(process.cwd(), "dist");
     app.use(express.static(distPath));
     app.get("*", (req, res) => {
@@ -98,4 +119,7 @@ async function startServer() {
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error("Failed to start server:", err);
+  process.exit(1);
+});

@@ -120,6 +120,29 @@
         }
       },
       "required": ["uid", "type", "prompt", "url", "createdAt"]
+    },
+    "Asset": {
+      "title": "Asset",
+      "description": "A designed game asset (map, weapon, etc)",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string", "enum": ["map", "weapon", "clothing", "utility"] },
+        "purpose": { "type": "string" },
+        "color": { "type": "string" },
+        "properties": {
+          "type": "object",
+          "properties": {
+            "scale": { "type": "number" },
+            "complexity": { "type": "number" },
+            "power": { "type": "number" },
+            "weight": { "type": "number" }
+          }
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "category", "purpose", "color", "properties", "createdAt"]
     }
   },
   "firestore": {
@@ -146,6 +169,12 @@
         "$ref": "#/entities/MediaGeneration"
       },
       "description": "Generated media history"
+    },
+    "/assets/{assetId}": {
+      "schema": {
+        "$ref": "#/entities/Asset"
+      },
+      "description": "Designed game assets"
     }
   }
 }

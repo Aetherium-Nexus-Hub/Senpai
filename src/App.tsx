@@ -1,289 +1,356 @@
-import { useEffect, useState } from 'react';
-import { motion } from 'motion/react';
-import { Activity, MapPin, Clock, CloudRain, Crosshair, ShieldAlert, Terminal, Zap, MessageSquare, Image as ImageIcon, Mic } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import { 
+  Shield, Zap, BookOpen, Layers, Cpu, TrendingUp,
+  LayoutDashboard, MessageSquare, Image as ImageIcon, 
+  Mic, Hammer, Terminal, Activity, LogOut, ChevronRight,
+  ShieldCheck, Hourglass, Sparkles, Database, Network,
+  Package
+} from 'lucide-react';
 import { AuthButton, useAuth } from './components/Auth';
 import Chatbot from './components/Chatbot';
 import MediaGen from './components/MediaGen';
 import AudioTools from './components/AudioTools';
+import NetWatch from './components/NetWatch';
+import AssetForge from './components/AssetForge';
+import Armory from './components/Armory';
+import TelemetryChart from './components/TelemetryChart';
 
-interface GameState {
-  district: string;
-  sub_district: string | null;
-  time: string;
-  weather: string;
-  action: string;
-  health_percent: number;
-  active_quest: string | null;
-  last_updated: number;
-}
+// --- CONFIGURATION & CONSTANTS ---
+const HENS_DURATION = 90;
 
-export default function App() {
+const FeatureCard = ({ icon: Icon, title, description, isUnique }: { icon: any, title: string, description: string, isUnique?: boolean }) => (
+  <div className={`p-6 rounded-xl border ${isUnique ? 'border-amber-500/50 bg-amber-500/5' : 'border-slate-800 bg-slate-900/50'} transition-all hover:scale-105 group`}>
+    <div className={`w-12 h-12 rounded-lg flex items-center justify-center mb-4 ${isUnique ? 'bg-amber-500 text-black' : 'bg-slate-800 text-slate-300'}`}>
+      <Icon size={24} className="group-hover:scale-110 transition-transform" />
+    </div>
+    <h3 className="text-xl font-bold mb-2 text-white">{title}</h3>
+    <p className="text-slate-400 text-sm leading-relaxed">{description}</p>
+    {isUnique && <span className="mt-4 inline-block text-xs font-bold uppercase tracking-widest text-amber-500">Loreweaver Exclusive</span>}
+  </div>
+);
+
+const App = () => {
   const { user } = useAuth();
-  const [gameState, setGameState] = useState<GameState | null>(null);
-  const [isConnected, setIsConnected] = useState(false);
-  const [logs, setLogs] = useState<string[]>([]);
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'chat' | 'media' | 'audio'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'protocol' | 'dashboard' | 'chat' | 'media' | 'audio' | 'net' | 'forge' | 'armory'>('protocol');
+  const [isHensLocked, setIsHensLocked] = useState(false);
+  const [hensTimer, setHensTimer] = useState(0);
+
+  // Hardware Metrics simulation
+  const [metrics, setMetrics] = useState({
+    temp: 42,
+    load: 14,
+    fanRPM: 1200,
+    uptime: '12d 04h 22m',
+    storage: { used: 450, total: 2048 }
+  });
+  const [healthHistory, setHealthHistory] = useState<{ time: string, health: number }[]>([]);
+
+  const triggerHENS = () => {
+    if (isHensLocked) return;
+    setIsHensLocked(true);
+    setHensTimer(HENS_DURATION);
+  };
 
   useEffect(() => {
-    const eventSource = new EventSource('/api/stream');
+    let interval: ReturnType<typeof setInterval>;
+    if (isHensLocked && hensTimer > 0) {
+      interval = setInterval(() => {
+        setHensTimer((prev) => prev - 1);
+      }, 1000);
+    } else if (hensTimer === 0) {
+      setIsHensLocked(false);
+    }
+    return () => clearInterval(interval!);
+  }, [isHensLocked, hensTimer]);
 
-    eventSource.onopen = () => {
-      setIsConnected(true);
-      addLog('SYSTEM: Connection established with Sensei Node.');
-    };
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const now = new Date();
+      const timeStr = `${now.getHours()}:${now.getMinutes()}:${now.getSeconds()}`;
+      const newHealth = Math.floor(Math.random() * 20) + 70; // 70-90 range
+      
+      setHealthHistory(prev => {
+        const updated = [...prev, { time: timeStr, health: newHealth }];
+        return updated.slice(-20); // Keep last 20 points
+      });
 
-    eventSource.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        setGameState(data);
-        addLog(`DATA: Received state update [${data.action.toUpperCase()}]`);
-      } catch (e) {
-        console.error('Error parsing SSE data', e);
-      }
-    };
-
-    eventSource.onerror = () => {
-      setIsConnected(false);
-      addLog('ERROR: Connection lost. Attempting to reconnect...');
-    };
-
-    return () => {
-      eventSource.close();
-    };
+      setMetrics(prev => ({
+        ...prev,
+        temp: Math.min(65, Math.max(38, prev.temp + (Math.random() - 0.5) * 2)),
+        load: Math.min(100, Math.max(5, prev.load + (Math.random() - 0.5) * 8)),
+        fanRPM: 1200 + (prev.load * 12)
+      }));
+    }, 3000);
+    return () => clearInterval(interval);
   }, []);
 
-  const addLog = (msg: string) => {
-    setLogs(prev => {
-      const newLogs = [...prev, `[${new Date().toLocaleTimeString()}] ${msg}`];
-      return newLogs.slice(-8); // Keep last 8 logs
-    });
-  };
-
-  const triggerMockUpdate = async () => {
-    try {
-      addLog('SYSTEM: Triggering manual vision scan...');
-      await fetch('/api/mock_update', { method: 'POST' });
-    } catch (e) {
-      addLog('ERROR: Failed to trigger mock update.');
-    }
-  };
+  const TABS = [
+    { id: 'protocol', label: 'Protocol', icon: BookOpen },
+    { id: 'dashboard', label: 'Mission Control', icon: LayoutDashboard },
+    { id: 'chat', label: 'Neural Chat', icon: MessageSquare },
+    { id: 'media', label: 'Media Flow', icon: ImageIcon },
+    { id: 'audio', label: 'Sonic Lab', icon: Mic },
+    { id: 'forge', label: 'Asset Forge', icon: Hammer },
+    { id: 'armory', label: 'Neural Armory', icon: Package },
+    { id: 'net', label: 'NetWatch', icon: Terminal },
+  ];
 
   return (
-    <div className="min-h-screen relative p-4 md:p-8 flex flex-col">
-      <div className="scanline" />
-      
-      {/* Header */}
-      <header className="flex justify-between items-end mb-8 border-b border-cp-cyan/30 pb-4">
-        <div>
-          <h1 className="text-4xl md:text-5xl font-display font-black tracking-tighter text-cp-yellow glitch-text uppercase" data-text="SENSEI NODE // VISION">
-            SENSEI NODE // VISION
-          </h1>
-          <p className="text-cp-cyan font-mono text-sm tracking-widest mt-1">
-            AUTONOMOUS NIGHT CITY GUIDE TELEMETRY
-          </p>
-        </div>
-        <div className="text-right hidden md:block">
-          <AuthButton />
-        </div>
-      </header>
+    <div className="min-h-screen bg-[#07070a] text-slate-200 font-sans selection:bg-amber-500 selection:text-black">
+      {/* Dynamic Background */}
+      <div className="fixed inset-0 pointer-events-none overflow-hidden">
+        <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-amber-500/10 blur-[120px] rounded-full animate-pulse" />
+        <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-cyan-500/5 blur-[120px] rounded-full" />
+        <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')] opacity-20" />
+      </div>
 
-      {/* Navigation Tabs */}
-      <nav className="flex gap-4 mb-6 border-b border-cp-cyan/30 pb-2 overflow-x-auto">
-        <button 
-          onClick={() => setActiveTab('dashboard')}
-          className={`px-4 py-2 font-display font-bold uppercase tracking-wider flex items-center gap-2 transition-colors ${activeTab === 'dashboard' ? 'text-cp-yellow border-b-2 border-cp-yellow' : 'text-cp-cyan hover:text-white'}`}
-        >
-          <Activity className="w-5 h-5" /> Telemetry
-        </button>
-        <button 
-          onClick={() => setActiveTab('chat')}
-          className={`px-4 py-2 font-display font-bold uppercase tracking-wider flex items-center gap-2 transition-colors ${activeTab === 'chat' ? 'text-cp-yellow border-b-2 border-cp-yellow' : 'text-cp-cyan hover:text-white'}`}
-        >
-          <MessageSquare className="w-5 h-5" /> Neural Link
-        </button>
-        <button 
-          onClick={() => setActiveTab('media')}
-          className={`px-4 py-2 font-display font-bold uppercase tracking-wider flex items-center gap-2 transition-colors ${activeTab === 'media' ? 'text-cp-yellow border-b-2 border-cp-yellow' : 'text-cp-cyan hover:text-white'}`}
-        >
-          <ImageIcon className="w-5 h-5" /> Media Forge
-        </button>
-        <button 
-          onClick={() => setActiveTab('audio')}
-          className={`px-4 py-2 font-display font-bold uppercase tracking-wider flex items-center gap-2 transition-colors ${activeTab === 'audio' ? 'text-cp-yellow border-b-2 border-cp-yellow' : 'text-cp-cyan hover:text-white'}`}
-        >
-          <Mic className="w-5 h-5" /> Comms Hub
-        </button>
-      </nav>
-
-      {/* Main Content Area */}
-      {activeTab === 'dashboard' && (
-        !gameState ? (
-          <div className="flex-grow flex items-center justify-center text-cp-cyan font-display">
-            <div className="text-center">
-              <Zap className="w-16 h-16 mx-auto mb-4 animate-pulse" />
-              <h1 className="text-3xl tracking-widest uppercase glitch-text" data-text="INITIALIZING SENSEI NODE">INITIALIZING SENSEI NODE</h1>
-              <p className="mt-2 text-cp-yellow opacity-70">Awaiting telemetry from Vision Module...</p>
+      {/* Persistent Top Navigation Bar */}
+      <nav className="sticky top-0 z-50 bg-[#0a0a0f]/80 backdrop-blur-xl border-b border-slate-800 px-6 py-3 flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <div className="flex flex-col">
+            <h1 className="text-lg font-black tracking-tighter text-white leading-tight uppercase italic">
+              Aetherium <span className="text-amber-500">Nexus</span>
+            </h1>
+            <div className="flex items-center gap-2">
+              <div className={`w-1.5 h-1.5 rounded-full animate-pulse ${isHensLocked ? 'bg-orange-500' : 'bg-emerald-500'}`} />
+              <span className="text-[9px] font-mono tracking-[0.2em] text-slate-500 uppercase">Node-01 // Loreweaver Protocol</span>
             </div>
           </div>
-        ) : (
-          <main className="grid grid-cols-1 md:grid-cols-12 gap-6 flex-grow">
-            {/* Left Column - Vitals & Location */}
-            <div className="md:col-span-4 flex flex-col gap-6">
-              <motion.div 
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                className="cp-border p-6"
-              >
-                <div className="flex items-center gap-3 mb-4 text-cp-cyan">
-                  <Activity className="w-6 h-6" />
-                  <h2 className="text-xl font-display font-bold uppercase tracking-wider">Biometrics</h2>
-                </div>
-                
-                <div className="mb-2 flex justify-between font-bold">
-                  <span className="text-gray-400">HP</span>
-                  <span className={gameState.health_percent < 30 ? "text-cp-red animate-pulse" : "text-cp-yellow"}>
-                    {gameState.health_percent}%
-                  </span>
-                </div>
-                <div className="h-4 bg-cp-dark border border-cp-cyan/30 relative overflow-hidden">
-                  <motion.div 
-                    className={`absolute top-0 left-0 h-full ${gameState.health_percent < 30 ? 'bg-cp-red' : 'bg-cp-cyan'}`}
-                    initial={{ width: 0 }}
-                    animate={{ width: `${gameState.health_percent}%` }}
-                    transition={{ duration: 0.5 }}
-                  />
-                </div>
-                {gameState.health_percent < 30 && (
-                  <div className="mt-3 text-cp-red text-xs font-bold flex items-center gap-1 uppercase animate-pulse">
-                    <ShieldAlert className="w-4 h-4" /> Critical Health Warning
-                  </div>
-                )}
-              </motion.div>
+        </div>
 
-              <motion.div 
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.1 }}
-                className="cp-border p-6"
-              >
-                <div className="flex items-center gap-3 mb-4 text-cp-cyan">
-                  <MapPin className="w-6 h-6" />
-                  <h2 className="text-xl font-display font-bold uppercase tracking-wider">Location</h2>
-                </div>
-                <div className="text-3xl font-bold text-white uppercase mb-1">
-                  {gameState.district}
-                </div>
-                <div className="text-cp-yellow text-lg uppercase tracking-widest">
-                  {gameState.sub_district || "UNKNOWN SECTOR"}
-                </div>
-              </motion.div>
-
-              <motion.div 
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.2 }}
-                className="cp-border p-6 flex gap-4"
-              >
-                <div className="flex-1">
-                  <div className="flex items-center gap-2 mb-2 text-cp-cyan">
-                    <Clock className="w-5 h-5" />
-                    <h2 className="text-sm font-display font-bold uppercase">Time</h2>
-                  </div>
-                  <div className="text-2xl font-bold text-white">{gameState.time}</div>
-                </div>
-                <div className="w-px bg-cp-cyan/30" />
-                <div className="flex-1">
-                  <div className="flex items-center gap-2 mb-2 text-cp-cyan">
-                    <CloudRain className="w-5 h-5" />
-                    <h2 className="text-sm font-display font-bold uppercase">Weather</h2>
-                  </div>
-                  <div className="text-xl font-bold text-white uppercase">{gameState.weather}</div>
-                </div>
-              </motion.div>
+        <div className="flex items-center gap-6">
+          {/* Hardware Quick-Metrics (Desktop Only) */}
+          <div className="hidden lg:flex items-center gap-4 font-mono text-[10px] text-slate-500 uppercase">
+            <div className="flex flex-col items-end">
+              <span>TEMP</span>
+              <span className="text-cyan-400">{Math.round(metrics.temp)}°C</span>
             </div>
-
-            {/* Center/Right Column - Action & Logs */}
-            <div className="md:col-span-8 flex flex-col gap-6">
-              
-              <motion.div 
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="cp-border p-6 bg-cp-cyan/5"
-              >
-                <div className="flex items-center gap-3 mb-4 text-cp-cyan">
-                  <Crosshair className="w-6 h-6" />
-                  <h2 className="text-xl font-display font-bold uppercase tracking-wider">Current Status</h2>
-                </div>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div>
-                    <p className="text-sm text-gray-400 mb-1 uppercase font-bold">Action State</p>
-                    <div className={`text-4xl font-black uppercase ${gameState.action === 'combat' ? 'text-cp-red glitch-text' : 'text-white'}`} data-text={gameState.action}>
-                      {gameState.action}
-                    </div>
-                  </div>
-                  
-                  <div>
-                    <p className="text-sm text-gray-400 mb-1 uppercase font-bold">Active Directive</p>
-                    <div className="text-2xl font-bold text-cp-yellow uppercase leading-tight">
-                      {gameState.active_quest || "NO ACTIVE QUEST"}
-                    </div>
-                  </div>
-                </div>
-              </motion.div>
-
-              {/* Terminal / Logs */}
-              <motion.div 
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.1 }}
-                className="cp-border p-6 flex-grow flex flex-col"
-              >
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-3 text-cp-cyan">
-                    <Terminal className="w-6 h-6" />
-                    <h2 className="text-xl font-display font-bold uppercase tracking-wider">System Log</h2>
-                  </div>
-                  <button 
-                    onClick={triggerMockUpdate}
-                    className="cp-button px-4 py-2 text-xs"
-                  >
-                    Force Vision Scan
-                  </button>
-                </div>
-                
-                <div className="bg-black/50 p-4 font-mono text-sm flex-grow overflow-y-auto border border-white/10">
-                  {logs.map((log, i) => (
-                    <div key={i} className="mb-1 text-gray-300">
-                      <span className="text-cp-cyan mr-2">{'>'}</span>
-                      {log}
-                    </div>
-                  ))}
-                  <div className="animate-pulse text-cp-cyan mt-2">_</div>
-                </div>
-              </motion.div>
-
+            <div className="flex flex-col items-end">
+              <span>LOAD</span>
+              <span className="text-amber-400">{Math.round(metrics.load)}%</span>
             </div>
-          </main>
-        )
-      )}
+            <div className="h-6 w-px bg-slate-800" />
+            <div className="flex flex-col items-end">
+              <span>UPTIME</span>
+              <span className="text-white">{metrics.uptime}</span>
+            </div>
+          </div>
 
-      {activeTab === 'chat' && (
-        user ? <Chatbot /> : <div className="text-center text-cp-red font-display mt-10">AUTH REQUIRED FOR NEURAL LINK</div>
-      )}
+          <div className="flex items-center gap-3">
+             <AuthButton />
+             <button 
+                onClick={triggerHENS}
+                disabled={isHensLocked}
+                className={`p-2 rounded-lg border transition-all ${
+                  isHensLocked 
+                  ? 'border-orange-500/50 bg-orange-950/20 text-orange-400' 
+                  : 'border-slate-800 bg-slate-900/50 text-slate-400 hover:text-white hover:border-slate-600'
+                }`}
+                title="H.E.N.S. Protocol"
+              >
+                {isHensLocked ? <Hourglass className="animate-spin" size={18} /> : <ShieldCheck size={18} />}
+              </button>
+          </div>
+        </div>
+      </nav>
 
-      {activeTab === 'media' && (
-        user ? <MediaGen /> : <div className="text-center text-cp-red font-display mt-10">AUTH REQUIRED FOR MEDIA FORGE</div>
-      )}
+      {/* Main Container */}
+      <div className="max-w-[1600px] mx-auto p-6 flex flex-col lg:flex-row gap-8">
+        
+        {/* Sidebar Tabs */}
+        <aside className="lg:w-64 flex flex-col gap-1">
+          {TABS.map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id as any)}
+              className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold uppercase tracking-wider transition-all border ${
+                activeTab === tab.id 
+                ? 'bg-amber-500 text-black border-amber-500 shadow-[0_0_15px_rgba(245,158,11,0.3)]' 
+                : 'bg-transparent border-transparent text-slate-500 hover:bg-slate-900/50 hover:text-slate-300'
+              }`}
+            >
+              <tab.icon size={18} />
+              {tab.label}
+            </button>
+          ))}
+          
+          <div className="mt-8 p-4 rounded-2xl border border-slate-800 bg-slate-900/40">
+             <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-3 flex items-center gap-2">
+               <Activity size={12} /> System Logs
+             </h4>
+             <div className="font-mono text-[9px] text-slate-400 space-y-1.5 opacity-70">
+                <p className="text-emerald-500/80">[OK] LOREWEAVER_INIT</p>
+                <p>[OK] NEXUS_CORE_ONLINE</p>
+                <p>[WARN] VRAM_PEAK_DETECTED</p>
+                <p className="animate-pulse">_</p>
+             </div>
+          </div>
+        </aside>
 
-      {activeTab === 'audio' && (
-        user ? <AudioTools /> : <div className="text-center text-cp-red font-display mt-10">AUTH REQUIRED FOR COMMS HUB</div>
-      )}
-      
-      {/* Footer Instructions */}
-      <footer className="mt-8 text-center text-xs text-gray-500 font-mono">
-        <p>To connect the Python Vision Module, point SENSEI_NODE_URL to: <span className="text-cp-cyan">{window.location.origin}/update_state</span></p>
+        {/* Content Area */}
+        <main className="flex-grow">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeTab}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.3 }}
+            >
+              {activeTab === 'protocol' && (
+                <div className="space-y-12">
+                  <header className="mb-12">
+                    <h2 className="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-400 via-white to-orange-500 mb-4 tracking-tighter">
+                      Architect & Loreweaver
+                    </h2>
+                    <p className="text-slate-400 max-w-2xl text-lg font-light leading-relaxed">
+                      Beyond the Shopping Cart: Moving from hardware configuration to digital sovereignty.
+                    </p>
+                  </header>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-16">
+                    <FeatureCard 
+                      icon={Shield}
+                      title="Deterministic Validation"
+                      description="Like Evetech, we ensure physical compatibility, but we add 'Kinetic Shields' to verify VRAM requirements for AI workloads."
+                    />
+                    <FeatureCard 
+                      icon={BookOpen}
+                      title="Narrative Continuity"
+                      isUnique
+                      description="Your PC isn't just hardware; it's a 'Scout' or 'Observer' node with a history and a future story."
+                    />
+                    <FeatureCard 
+                      icon={TrendingUp}
+                      title="Upgrade Horizon"
+                      isUnique
+                      description="We track your path. If you buy a motherboard today, we calculate if it supports the 'Remnant' phase in 2027."
+                    />
+                  </div>
+
+                  <div className="bg-[#0a0a0f] border border-slate-800 rounded-[2.5rem] p-10 relative overflow-hidden group">
+                    <div className="absolute top-0 right-0 w-64 h-64 bg-amber-500/5 blur-[100px] pointer-events-none group-hover:bg-amber-500/10 transition-colors" />
+                    <h3 className="text-3xl font-bold mb-8 flex items-center gap-3 text-white">
+                      <Layers className="text-amber-500" />
+                      Strategic Differentiation
+                    </h3>
+                    
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                      <div className="space-y-3">
+                        <div className="w-10 h-10 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-xs font-mono text-amber-500">01</div>
+                        <h4 className="font-bold text-white uppercase tracking-wider text-sm">Context Injection</h4>
+                        <p className="text-slate-400 text-sm leading-relaxed">Retailers show you what they have. We take what they have and filter it through <strong>Your Goals</strong> using AI Studio JSON context.</p>
+                      </div>
+
+                      <div className="space-y-3">
+                        <div className="w-10 h-10 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-xs font-mono text-amber-500">02</div>
+                        <h4 className="font-bold text-white uppercase tracking-wider text-sm">Local Sovereignty</h4>
+                        <p className="text-slate-400 text-sm leading-relaxed">Retailers want to sell you more cloud services. We prioritize hardware that supports <strong>Local Inference</strong> and private data control.</p>
+                      </div>
+
+                      <div className="space-y-3">
+                        <div className="w-10 h-10 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-xs font-mono text-amber-500">03</div>
+                        <h4 className="font-bold text-white uppercase tracking-wider text-sm">Open Standards</h4>
+                        <p className="text-slate-400 text-sm leading-relaxed">Focus on Linux-friendly hardware and vendor-agnostic paths that the average retail tool often ignores in favor of 'Gaming' branding.</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'dashboard' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+                   <MetricBox title="System Temp" value={`${Math.round(metrics.temp)}°C`} trend="up" color="amber" />
+                   <MetricBox title="Core Load" value={`${Math.round(metrics.load)}%`} trend="down" color="cyan" />
+                   <MetricBox title="Fan Speed" value={`${Math.round(metrics.fanRPM)} RPM`} trend="stable" color="slate" />
+                   <MetricBox title="Storage" value="82% Free" trend="up" color="emerald" />
+                   
+                   <div className="lg:col-span-4 mt-4">
+                      <TelemetryChart data={healthHistory} />
+                   </div>
+                </div>
+              )}
+
+              {activeTab === 'chat' && (
+                <div className="h-[calc(100vh-12rem)]">
+                   {user ? <Chatbot /> : <AuthRequired />}
+                </div>
+              )}
+
+              {activeTab === 'media' && (
+                <div className="h-[calc(100vh-12rem)]">
+                   {user ? <MediaGen /> : <AuthRequired />}
+                </div>
+              )}
+
+              {activeTab === 'audio' && (
+                <div className="h-[calc(100vh-12rem)]">
+                   {user ? <AudioTools /> : <AuthRequired />}
+                </div>
+              )}
+
+              {activeTab === 'forge' && (
+                <div className="h-[calc(100vh-12rem)]">
+                   {user ? <AssetForge /> : <AuthRequired />}
+                </div>
+              )}
+
+              {activeTab === 'armory' && (
+                <div className="h-[calc(100vh-12rem)]">
+                   {user ? <Armory /> : <AuthRequired />}
+                </div>
+              )}
+
+              {activeTab === 'net' && (
+                <div className="h-[calc(100vh-12rem)]">
+                   {user ? <NetWatch /> : <AuthRequired />}
+                </div>
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </main>
+      </div>
+
+      <footer className="mt-12 mb-8 text-center text-slate-600 text-[10px] font-mono tracking-widest uppercase">
+        Architect & Loreweaver Build System // Protocol 2026 // Aetherium Nexus v1.0.1
       </footer>
     </div>
   );
-}
+};
+
+const MetricBox = ({ title, value, trend, color }: { title: string, value: string, trend: 'up' | 'down' | 'stable', color: 'amber' | 'cyan' | 'slate' | 'emerald' }) => {
+  const colors = {
+    amber: 'text-amber-500 border-amber-500/20 bg-amber-500/5',
+    cyan: 'text-cyan-400 border-cyan-400/20 bg-cyan-400/5',
+    slate: 'text-slate-400 border-slate-700 bg-slate-900/50',
+    emerald: 'text-emerald-500 border-emerald-500/20 bg-emerald-500/5'
+  };
+
+  return (
+    <div className={`p-5 rounded-2xl border ${colors[color]} backdrop-blur-sm`}>
+      <p className="text-[10px] font-bold uppercase tracking-widest opacity-60 mb-1">{title}</p>
+      <div className="flex items-baseline justify-between">
+        <h4 className="text-2xl font-black font-mono">{value}</h4>
+        <div className="text-[10px] font-mono opacity-80">
+          {trend === 'up' && '▲'}
+          {trend === 'down' && '▼'}
+          {trend === 'stable' && '—'}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const AuthRequired = () => (
+  <div className="flex flex-col items-center justify-center h-full bg-slate-900/20 border border-slate-800 rounded-3xl p-12 text-center">
+    <Shield className="w-16 h-16 text-amber-500 mb-6 animate-pulse" />
+    <h3 className="text-2xl font-black text-white uppercase tracking-tighter mb-4">Neural Link Required</h3>
+    <p className="text-slate-500 max-w-sm mb-8 font-light">
+      Access to this node requires active authentication via the Aetherium Nexus neural lattice.
+    </p>
+    <AuthButton />
+  </div>
+);
+
+export default App;

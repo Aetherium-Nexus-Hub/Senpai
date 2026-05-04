@@ -4,115 +4,169 @@ service cloud.firestore {
   match /databases/{database}/documents {
     
     // ===============================================================
-    // Helper Functions
+    // 0. Global Safety Net
+    // ===============================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+    
+    // ===============================================================
+    // 1. Primitive Definitions (The "Eight Pillars")
     // ===============================================================
     
-    function isAuthenticated() {
-      return request.auth != null;
+    function isValidId(id) { 
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); 
+    }
+    
+    function incoming() { 
+      return request.resource.data; 
+    }
+    
+    function existing() { 
+      return resource.data; 
+    }
+    
+    function isSignedIn() { 
+      return request.auth != null; 
+    }
+    
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
     }
     
     function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
+      return isVerified() && request.auth.uid == userId;
     }
-    
-    function isDocOwner() {
-      return isAuthenticated() && request.auth.uid == resource.data.uid;
-    }
-    
-    function uidUnchanged() {
-      return !('uid' in request.resource.data) || request.resource.data.uid == request.auth.uid;
-    }
-    
-    function uidNotModified() {
-      return !('uid' in request.resource.data) || request.resource.data.uid == resource.data.uid;
-    }
-    
-    function hasRequiredFields(fields) {
-      return request.resource.data.keys().hasAll(fields);
-    }
-    
-    function hasOnlyAllowedFields(fields) {
-      return request.resource.data.keys().hasOnly(fields);
-    }
-    
+
     function isAdmin() {
-      return isAuthenticated() && (
-        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin') ||
-        (request.auth.token.email == "emergenceofone@gmail.com" && request.auth.token.email_verified == true)
-      );
+      // Role lookup is strictly server-side verified
+      return isVerified() && 
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
 
     // ===============================================================
-    // Domain Validators
+    // 2. Validation Blueprints (Schema Integrity)
     // ===============================================================
-    
+
     function isValidUser(data) {
-      return hasOnlyAllowedFields(['uid', 'email', 'displayName', 'photoURL', 'role', 'createdAt']) &&
-             data.uid is string && data.uid.size() > 0 && data.uid.size() < 100 &&
-             data.email is string && data.email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$") &&
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+             data.keys().size() <= 6 &&
+             data.uid == request.auth.uid &&
+             data.uid is string && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() <= 256 &&
+             data.role in ['user', 'admin'] &&
+             data.createdAt is string && data.createdAt.size() <= 64 &&
              (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 100)) &&
-             (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1000)) &&
-             data.role in ['admin', 'user'] &&
-             data.createdAt is string;
+             (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1000));
     }
-    
+
     function isValidChatSession(data) {
-      return hasOnlyAllowedFields(['uid', 'title', 'createdAt', 'updatedAt']) &&
-             data.uid is string && data.uid.size() > 0 && data.uid.size() < 100 &&
+      return data.keys().hasAll(['uid', 'title', 'createdAt', 'updatedAt']) &&
+             data.keys().size() == 4 &&
+             data.uid == request.auth.uid &&
+             data.uid is string && data.uid.size() <= 128 &&
              data.title is string && data.title.size() <= 200 &&
-             data.createdAt is string &&
-             data.updatedAt is string;
+             data.createdAt is string && data.createdAt.size() <= 64 &&
+             data.updatedAt is string && data.updatedAt.size() <= 64;
     }
-    
+
     function isValidChatMessage(data) {
-      return hasOnlyAllowedFields(['sessionId', 'uid', 'role', 'text', 'createdAt']) &&
-             data.sessionId is string && data.sessionId.size() > 0 && data.sessionId.size() < 100 &&
-             data.uid is string && data.uid.size() > 0 && data.uid.size() < 100 &&
+      return data.keys().hasAll(['sessionId', 'uid', 'role', 'text', 'createdAt']) &&
+             data.keys().size() == 5 &&
+             data.uid == request.auth.uid &&
+             data.uid is string && data.uid.size() <= 128 &&
+             data.sessionId is string && data.sessionId.size() <= 128 &&
              data.role in ['user', 'model'] &&
              data.text is string && data.text.size() <= 100000 &&
-             data.createdAt is string;
+             data.createdAt is string && data.createdAt.size() <= 64;
     }
-    
+
     function isValidMediaGeneration(data) {
-      return hasOnlyAllowedFields(['uid', 'type', 'prompt', 'url', 'createdAt']) &&
-             data.uid is string && data.uid.size() > 0 && data.uid.size() < 100 &&
+      return data.keys().hasAll(['uid', 'type', 'prompt', 'url', 'createdAt']) &&
+             data.keys().size() == 5 &&
+             data.uid == request.auth.uid &&
+             data.uid is string && data.uid.size() <= 128 &&
              data.type in ['image', 'video'] &&
              data.prompt is string && data.prompt.size() <= 5000 &&
              data.url is string && data.url.size() <= 2000 &&
-             data.createdAt is string;
+             data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidAsset(data) {
+      return data.keys().hasAll(['uid', 'name', 'category', 'purpose', 'color', 'properties', 'createdAt']) &&
+             data.keys().size() == 7 &&
+             data.uid == request.auth.uid &&
+             data.name is string && data.name.size() <= 100 &&
+             data.category in ['map', 'weapon', 'clothing', 'utility'] &&
+             data.purpose is string && data.purpose.size() <= 1000 &&
+             data.color is string && data.color.size() <= 10 &&
+             data.properties is map &&
+             data.properties.keys().hasAll(['scale', 'complexity', 'power', 'weight']) &&
+             data.createdAt is string && data.createdAt.size() <= 64;
     }
 
     // ===============================================================
-    // Rules
+    // 3. Collection Rules (Hardened)
     // ===============================================================
 
     match /users/{userId} {
-      allow read: if isOwner(userId) || isAdmin();
-      allow create: if isAuthenticated() && isOwner(userId) && isValidUser(request.resource.data) && uidUnchanged() && ((request.resource.data.role == 'user') || isAdmin());
-      allow update: if isAuthenticated() && isOwner(userId) && isValidUser(request.resource.data) && uidNotModified() && ((request.resource.data.role == resource.data.role) || isAdmin()) && request.resource.data.createdAt == resource.data.createdAt;
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin(); // Users cannot list other users
+      
+      allow create: if isOwner(userId) && isValidUser(incoming()) && 
+                    (incoming().role == 'user' || isAdmin()); // Prevent self-elevation
+      
+      allow update: if isOwner(userId) && isValidUser(incoming()) && (
+        // Action: Update Profile
+        (incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'email'])) ||
+        // Action: System Role Change (Admin only)
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role']))
+      ) && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt;
+      
       allow delete: if isAdmin();
     }
-    
+
     match /chats/{userId} {
-      allow read: if isOwner(userId) || isAdmin();
-      allow create: if isAuthenticated() && isOwner(userId) && isValidChatSession(request.resource.data) && uidUnchanged();
-      allow update: if isOwner(userId) && isValidChatSession(request.resource.data) && uidNotModified() && request.resource.data.createdAt == resource.data.createdAt;
-      allow delete: if isOwner(userId) || isAdmin();
+      // Secure List Queries: Enforce ownership check on list
+      allow get, list: if isOwner(userId) || isAdmin();
       
+      allow create: if isOwner(userId) && isValidChatSession(incoming()) && isValidId(userId);
+      
+      allow update: if isOwner(userId) && isValidChatSession(incoming()) && (
+        // Action: Update Session Metadata (rename or bump updatedAt)
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt'])
+      ) && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt;
+      
+      allow delete: if isOwner(userId) || isAdmin();
+
       match /messages/{messageId} {
-        allow read: if isOwner(userId) || isAdmin();
-        allow create: if isOwner(userId) && isValidChatMessage(request.resource.data) && uidUnchanged();
+        allow get, list: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId) && isValidChatMessage(incoming()) && 
+                      exists(/databases/$(database)/documents/chats/$(userId)); // Atomic parent check
         allow update: if false; // Messages are immutable
         allow delete: if isOwner(userId) || isAdmin();
       }
     }
-    
+
     match /generations/{generationId} {
-      allow read: if isDocOwner() || isAdmin();
-      allow create: if isAuthenticated() && isValidMediaGeneration(request.resource.data) && uidUnchanged();
-      allow update: if false; // Generations history is immutable
-      allow delete: if isDocOwner() || isAdmin();
+      // Secure List Queries
+      allow get, list: if (isVerified() && resource.data.uid == request.auth.uid) || isAdmin();
+      
+      allow create: if isVerified() && isValidMediaGeneration(incoming()) && isValidId(generationId);
+      
+      allow update: if false; // History is immutable
+      
+      allow delete: if (isVerified() && resource.data.uid == request.auth.uid) || isAdmin();
+    }
+
+    match /assets/{assetId} {
+      allow get, list: if (isVerified() && resource.data.uid == request.auth.uid) || isAdmin();
+      allow create: if isVerified() && isValidAsset(incoming()) && isValidId(assetId);
+      allow update: if isVerified() && resource.data.uid == request.auth.uid && isValidAsset(incoming()) && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'purpose', 'color', 'properties'])
+      ) && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt;
+      allow delete: if (isVerified() && resource.data.uid == request.auth.uid) || isAdmin();
     }
   }
 }
