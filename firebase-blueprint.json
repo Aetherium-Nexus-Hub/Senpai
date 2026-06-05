@@ -143,6 +143,19 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "name", "category", "purpose", "color", "properties", "createdAt"]
+    },
+    "Memory": {
+      "title": "Memory",
+      "description": "A recorded codex observation or memory log",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "text": { "type": "string" },
+        "category": { "type": "string", "enum": ["system_sync", "neural_memory", "aether_resonance", "chronos_drift", "isu_fragment"] },
+        "coherence": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "text", "category", "coherence", "createdAt"]
     }
   },
   "firestore": {
@@ -175,6 +188,12 @@
         "$ref": "#/entities/Asset"
       },
       "description": "Designed game assets"
+    },
+    "/memories/{memoryId}": {
+      "schema": {
+        "$ref": "#/entities/Memory"
+      },
+      "description": "Recorded memory logs from the Codex Notebook"
     }
   }
 }

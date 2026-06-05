@@ -14,6 +14,7 @@ import AudioTools from './components/AudioTools';
 import NetWatch from './components/NetWatch';
 import AssetForge from './components/AssetForge';
 import Armory from './components/Armory';
+import AnimusJournal from './components/AnimusJournal';
 import TelemetryChart from './components/TelemetryChart';
 
 // --- CONFIGURATION & CONSTANTS ---
@@ -32,7 +33,7 @@ const FeatureCard = ({ icon: Icon, title, description, isUnique }: { icon: any, 
 
 const App = () => {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<'protocol' | 'dashboard' | 'chat' | 'media' | 'audio' | 'net' | 'forge' | 'armory'>('protocol');
+  const [activeTab, setActiveTab] = useState<'protocol' | 'dashboard' | 'chat' | 'media' | 'audio' | 'net' | 'forge' | 'armory' | 'journal'>('protocol');
   const [isHensLocked, setIsHensLocked] = useState(false);
   const [hensTimer, setHensTimer] = useState(0);
 
@@ -93,6 +94,7 @@ const App = () => {
     { id: 'audio', label: 'Sonic Lab', icon: Mic },
     { id: 'forge', label: 'Asset Forge', icon: Hammer },
     { id: 'armory', label: 'Neural Armory', icon: Package },
+    { id: 'journal', label: 'Animus Journal', icon: Database },
     { id: 'net', label: 'NetWatch', icon: Terminal },
   ];
 
@@ -299,6 +301,12 @@ const App = () => {
               {activeTab === 'armory' && (
                 <div className="h-[calc(100vh-12rem)]">
                    {user ? <Armory /> : <AuthRequired />}
+                </div>
+              )}
+
+              {activeTab === 'journal' && (
+                <div className="h-auto">
+                   {user ? <AnimusJournal /> : <AuthRequired />}
                 </div>
               )}
 
